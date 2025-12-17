@@ -1,0 +1,29 @@
+{
+  "apps": {
+    "Piramal Finance - Loans & More": "com.piramal.app.pchf"
+  },
+  "scraping_settings": {
+    "country": "us",
+    "language": "en",
+    "reviews_per_app": 1000
+  },
+  "storage": {
+    "base_dir": "automated_reports",
+    "keep_history": true,
+    "max_history_days": 90
+  },
+  "notifications": {
+    "enabled": false,
+    "email": {
+      "recipient": "your-email@example.com",
+      "smtp_server": "smtp.gmail.com",
+      "smtp_port": 587,
+      "sender_email": "your-gmail@gmail.com",
+      "sender_password": "your-app-specific-password"
+    }
+  },
+  "alerts": {
+    "rating_threshold": 3.0,
+    "negative_review_threshold": 50
+  }
+}

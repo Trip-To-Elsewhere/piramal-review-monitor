@@ -1,0 +1,107 @@
+name: Automated Review Monitoring
+
+on:
+  schedule:
+    # Runs at 2 AM UTC on the 1st and 16th of every month (every 15 days)
+    - cron: '0 2 1,16 * *'
+  workflow_dispatch:  # Allows manual trigger from GitHub Actions tab
+
+jobs:
+  monitor-reviews:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+        cache: 'pip'
+
+    - name: Install dependencies
+      run: |
+        pip install --upgrade pip
+        pip install google-play-scraper pandas
+
+    - name: Run monitoring script
+      run: |
+        python automated_review_monitor.py
+      env:
+        PYTHONUNBUFFERED: 1
+
+    - name: Upload results as artifacts
+      if: always()
+      uses: actions/upload-artifact@v3
+      with:
+        name: monitoring-results-${{ github.run_number }}
+        path: automated_reports/
+        retention-days: 90
+
+    - name: Get summary file
+      if: always()
+      id: summary
+      run: |
+        SUMMARY_FILE=$(find automated_reports -name "EXECUTIVE_SUMMARY.txt" | head -n 1)
+        if [ -f "$SUMMARY_FILE" ]; then
+          echo "summary_exists=true" >> $GITHUB_OUTPUT
+          echo "summary_file=$SUMMARY_FILE" >> $GITHUB_OUTPUT
+        else
+          echo "summary_exists=false" >> $GITHUB_OUTPUT
+        fi
+
+    - name: Send email notification
+      if: always() && steps.summary.outputs.summary_exists == 'true'
+      uses: dawidd6/action-send-mail@v3
+      with:
+        server_address: smtp.gmail.com
+        server_port: 587
+        username: ${{ secrets.EMAIL_USERNAME }}
+        password: ${{ secrets.EMAIL_PASSWORD }}
+        subject: "Piramal Finance - Review Monitoring Report (${{ github.run_number }})"
+        to: ${{ secrets.RECIPIENT_EMAIL }}
+        from: Review Monitor <${{ secrets.EMAIL_USERNAME }}>
+        html_body: |
+          <html>
+          <body>
+            <h2>Automated Review Monitoring Report</h2>
+            <p><strong>Run ID:</strong> ${{ github.run_number }}</p>
+            <p><strong>Date:</strong> ${{ github.event.repository.updated_at }}</p>
+            <p><strong>Status:</strong> ${{ job.status }}</p>
+
+            <p>The automated review monitoring has completed successfully.</p>
+
+            <p><strong>What's included:</strong></p>
+            <ul>
+              <li>Executive summary (attached)</li>
+              <li>Sentiment analysis results</li>
+              <li>Common issues identified</li>
+              <li>Recommendations</li>
+            </ul>
+
+            <p><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">View full report on GitHub</a></p>
+
+            <hr>
+            <p style="color: #666; font-size: 12px;">
+              This is an automated email from your Review Monitoring System.<br>
+              Running on GitHub Actions - <a href="${{ github.server_url }}/${{ github.repository }}">View Repository</a>
+            </p>
+          </body>
+          </html>
+        attachments: ${{ steps.summary.outputs.summary_file }}
+        convert_markdown: false
+
+    - name: Create GitHub Issue on Failure
+      if: failure()
+      uses: actions/github-script@v6
+      with:
+        script: |
+          github.rest.issues.create({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            title: 'Review Monitoring Failed - Run #${{ github.run_number }}',
+            body: 'The automated review monitoring failed. Please check the [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for details.',
+            labels: ['bug', 'automation']
+          })
